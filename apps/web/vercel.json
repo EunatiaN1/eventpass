@@ -1,5 +1,7 @@
 {
   "rewrites": [
-    { "source": "/c/:slug", "destination": "/" }
+    { "source": "/c/:slug", "destination": "/index.html" },
+    { "source": "/c/:slug/", "destination": "/index.html" },
+    { "source": "/((?!assets/).*)", "destination": "/index.html" }
   ]
 }

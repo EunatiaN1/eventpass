@@ -12,17 +12,35 @@ import { OrganizerLedgerView } from "./components/OrganizerLedgerView";
 import { QrCodeMatrix } from "./components/QrCodeMatrix";
 import { TicketPassCard } from "./components/TicketPassCard";
 import { useAuth } from "./contexts/AuthContext";
-import { apiUrl } from "./lib/apiUrl";
+import { apiDocsUrl, apiUrl } from "./lib/apiUrl";
+
+const TAB_PATHS = {
+  events: "/",
+  campaigns: "/campaigns",
+  tickets: "/tickets",
+  organizer: "/organizer",
+  checkin: "/checkin",
+};
+
+function parseRoute(pathname) {
+  const normalized = (pathname || "/").replace(/\/+$/, "") || "/";
+  const campaignMatch = normalized.match(/^\/c\/([a-zA-Z0-9_-]+)$/);
+  if (campaignMatch) {
+    return { tab: "campaigns", slug: campaignMatch[1] };
+  }
+  if (normalized === "/campaigns") return { tab: "campaigns", slug: null };
+  if (normalized === "/tickets") return { tab: "tickets", slug: null };
+  if (normalized === "/organizer") return { tab: "organizer", slug: null };
+  if (normalized === "/checkin") return { tab: "checkin", slug: null };
+  return { tab: "events", slug: null };
+}
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState(() => {
-    const match = window.location.pathname.match(/^\/c\/([a-zA-Z0-9_-]+)$/);
-    return match ? "campaigns" : "events";
-  });
-  const [activeCampaignSlug, setActiveCampaignSlug] = useState(() => {
-    const match = window.location.pathname.match(/^\/c\/([a-zA-Z0-9_-]+)$/);
-    return match ? match[1] : null;
-  });
+  const initialRoute = parseRoute(window.location.pathname);
+  const [activeTab, setActiveTab] = useState(initialRoute.tab);
+  const [activeCampaignSlug, setActiveCampaignSlug] = useState(initialRoute.slug);
+  const [campaignNotFound, setCampaignNotFound] = useState(false);
+  const [docsUrl, setDocsUrl] = useState(null);
 
   const { auth, requestCode, verifyCode, signOut } = useAuth();
   const [authModal, setAuthModal] = useState({
@@ -82,8 +100,16 @@ export default function App() {
       } else if (activeTab === "campaigns") {
         setCampaigns(await api("/api/campaigns"));
         if (activeCampaignSlug) {
-          setCampaignDetail(await api(`/api/campaigns/${activeCampaignSlug}`));
+          try {
+            setCampaignNotFound(false);
+            setCampaignDetail(await api(`/api/campaigns/${activeCampaignSlug}`));
+          } catch (err) {
+            setCampaignDetail(null);
+            setCampaignNotFound(true);
+            notify(err.message, true);
+          }
         } else {
+          setCampaignNotFound(false);
           setCampaignDetail(null);
         }
       } else if (activeTab === "tickets") {
@@ -93,9 +119,18 @@ export default function App() {
           );
         }
       } else if (activeTab === "organizer") {
-        const [ev, ldg] = await Promise.all([api("/api/events"), api("/api/ledger")]);
-        setEvents(ev);
-        setLedger(ldg);
+        const [evRes, ldgRes] = await Promise.allSettled([api("/api/events"), api("/api/ledger")]);
+        if (evRes.status === "fulfilled") {
+          setEvents(evRes.value);
+        } else {
+          notify(evRes.reason?.message || "Unable to load events.", true);
+        }
+        if (ldgRes.status === "fulfilled") {
+          setLedger(ldgRes.value);
+        } else {
+          setLedger(null);
+          notify(ldgRes.reason?.message || "Sign in with an organizer account to view the ledger.", true);
+        }
       } else if (activeTab === "checkin") {
         setEvents(await api("/api/events"));
       }
@@ -107,6 +142,42 @@ export default function App() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    const candidateDocsUrl = apiDocsUrl();
+    if (!candidateDocsUrl) {
+      setDocsUrl(null);
+      return;
+    }
+    let active = true;
+    fetch(apiUrl("/health"), { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((health) => {
+        if (!active) return;
+        if (health && health.docs_enabled === false) {
+          setDocsUrl(null);
+        } else {
+          setDocsUrl(candidateDocsUrl);
+        }
+      })
+      .catch(() => {
+        if (active) setDocsUrl(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const next = parseRoute(window.location.pathname);
+      setActiveTab(next.tab);
+      setActiveCampaignSlug(next.slug);
+      setCampaignNotFound(false);
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
 
   const openAuthModal = (contextMessage = "", pendingAction = null) => {
     setAuthModal({ isOpen: true, contextMessage, pendingAction });
@@ -143,10 +214,10 @@ export default function App() {
   const selectTab = (tab, slug = null) => {
     setActiveTab(tab);
     setActiveCampaignSlug(slug);
-    if (tab === "campaigns" && slug) {
-      window.history.replaceState(null, "", `/c/${slug}`);
-    } else if (window.location.pathname.startsWith("/c/")) {
-      window.history.replaceState(null, "", "/");
+    setCampaignNotFound(false);
+    const nextPath = tab === "campaigns" && slug ? `/c/${slug}` : TAB_PATHS[tab] || "/";
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState(null, "", nextPath);
     }
     if (tab === "tickets" && !auth.isAuthenticated) {
       openAuthModal("Sign in to unlock your digital passes, QR credentials, and resale options.");
@@ -306,6 +377,7 @@ export default function App() {
       auth={auth}
       onOpenAuth={() => openAuthModal()}
       onSignOut={handleSignOut}
+      docsUrl={docsUrl}
       toast={toast}
     >
       {/* 1. Events & Buy Tab */}
@@ -340,6 +412,7 @@ export default function App() {
         <CampaignView
           campaigns={campaigns}
           activeCampaignDetail={campaignDetail}
+          campaignNotFound={campaignNotFound}
           onOpenCampaign={(slug) => selectTab("campaigns", slug)}
           onBackToList={() => selectTab("campaigns", null)}
           onRequireAuth={requireAuth}

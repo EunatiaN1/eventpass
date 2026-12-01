@@ -7,6 +7,7 @@ export function Layout({
   auth,
   onOpenAuth,
   onSignOut,
+  docsUrl,
   toast,
   children,
 }) {
@@ -24,6 +25,7 @@ export function Layout({
         auth={auth}
         onOpenAuth={onOpenAuth}
         onSignOut={onSignOut}
+        docsUrl={docsUrl}
       />
 
       <main className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 py-8 pb-24">

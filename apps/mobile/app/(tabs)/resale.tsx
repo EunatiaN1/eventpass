@@ -4,7 +4,7 @@ import { ArrowUpRight, Ticket } from "lucide-react-native";
 import { AuthModal } from "../../src/components/AuthModal";
 import { GlassCard } from "../../src/components/GlassCard";
 import { PrimaryButton } from "../../src/components/PrimaryButton";
-import { useAuth } from "../../src/auth/AuthContext";
+import { buildWebUrl, useAuth } from "../../src/auth/AuthContext";
 import { colors, radius, spacing, typography } from "../../src/theme/tokens";
 
 type TicketRow = { id: string; event_id: string; event_title: string; event_date?: string; status: string; original_price_zar: number; resale_enabled: boolean; active_listing?: unknown };
@@ -40,7 +40,8 @@ export default function ResaleScreen() {
     try {
       const price = Number(priceByTicket[ticket.id] || ticket.original_price_zar);
       const result = await api<Campaign>("/api/campaigns", { method: "POST", body: JSON.stringify({ seller_wallet: user.wallet, title: `${ticket.event_title} resale`, items: [{ ticket_id: ticket.id, asking_price_zar: price }] }) });
-      setMessage(`Your ticket is listed. Share code: ${result.slug}`);
+      const shareUrl = buildWebUrl(result.share_path || `/c/${result.slug}`);
+      setMessage(`Your ticket is listed. Share link: ${shareUrl}`);
       await load();
     } catch (e: any) { setError(e?.message || "This ticket could not be listed."); }
     finally { setBusyId(""); }
@@ -61,9 +62,12 @@ export default function ResaleScreen() {
       {user && eligible.length === 0 && <Text style={styles.empty}>No tickets are currently eligible to list.</Text>}
       {!user && <View style={styles.emptyBox}><Text style={styles.empty}>Sign in with your email to manage your resale tickets.</Text><Pressable onPress={() => setAuthOpen(true)}><Text style={styles.link}>Continue with email</Text></Pressable></View>}
       {campaigns.length > 0 && <Text style={styles.section}>Live campaigns</Text>}
-      {campaigns.map((campaign) => <Pressable key={campaign.id} onPress={() => Share.share({ message: `${campaign.title}\n${campaign.share_path}` })} style={styles.campaign}>
-        <View style={{ flex: 1 }}><Text style={styles.campaignTitle}>{campaign.title}</Text><Text style={styles.campaignSub}>{campaign.available_count} ticket(s) available · {campaign.slug}</Text></View><ArrowUpRight size={17} color={colors.orangeSoft} />
-      </Pressable>)}
+      {campaigns.map((campaign) => {
+        const shareUrl = buildWebUrl(campaign.share_path || `/c/${campaign.slug}`);
+        return <Pressable key={campaign.id} onPress={() => Share.share({ title: campaign.title, message: `${campaign.title}\n${shareUrl}`, url: shareUrl })} style={styles.campaign}>
+          <View style={{ flex: 1 }}><Text style={styles.campaignTitle}>{campaign.title}</Text><Text style={styles.campaignSub}>{campaign.available_count} ticket(s) available · {campaign.slug}</Text></View><ArrowUpRight size={17} color={colors.orangeSoft} />
+        </Pressable>;
+      })}
     </View>} ListFooterComponent={<View style={{ height: 110 }} />} />
     <AuthModal visible={authOpen} contextMessage="Sign in to list tickets for resale." onClose={() => setAuthOpen(false)} requestCode={requestCode} verifyCode={verifyCode} />
   </SafeAreaView>;

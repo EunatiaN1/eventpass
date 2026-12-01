@@ -7,6 +7,7 @@ import { apiUrl } from "../lib/apiUrl";
 export function CampaignView({
   campaigns,
   activeCampaignDetail,
+  campaignNotFound,
   onOpenCampaign,
   onBackToList,
   onRequireAuth,
@@ -99,6 +100,26 @@ export function CampaignView({
     }
   };
 
+  if (campaignNotFound) {
+    return (
+      <div className="mx-auto max-w-lg backdrop-blur-md bg-white/5 border border-white/10 shadow-2xl rounded-3xl p-8 text-center space-y-5 mt-8">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FF6B00]/15 border border-[#FF6B00]/30 text-[#FF6B00]">
+          <Ticket className="w-7 h-7" />
+        </div>
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-white">Campaign Not Found</h1>
+          <p className="text-sm text-white/70 mt-2">
+            This resale campaign link may have expired or been mistyped. Browse all live social resale campaigns below.
+          </p>
+        </div>
+        <Button variant="primary" size="lg" fullWidth onClick={onBackToList}>
+          <ArrowLeft className="w-4 h-4" />
+          View All Resale Campaigns
+        </Button>
+      </div>
+    );
+  }
+
   if (!activeCampaignDetail) {
     return (
       <div className="space-y-8">
@@ -141,7 +162,19 @@ export function CampaignView({
                   </div>
                   <div>
                     <strong className="text-white/90">Link:</strong>{" "}
-                    <code className="text-[#FF6B00]">{c.share_path}</code>
+                    <a
+                      href={c.share_path}
+                      onClick={(event) => {
+                        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+                          return;
+                        }
+                        event.preventDefault();
+                        onOpenCampaign(c.slug);
+                      }}
+                      className="font-mono text-[#FF6B00] hover:underline"
+                    >
+                      {c.share_path}
+                    </a>
                   </div>
                   <div>
                     <strong className="text-white/90">Availability:</strong> {c.available_count}{" "}

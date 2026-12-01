@@ -15,16 +15,57 @@ function formatZar(value) {
   return `R${Number(value || 0).toLocaleString("en-ZA")}`;
 }
 
+function formatCardNumber(raw) {
+  const digits = raw.replace(/\D/g, "").slice(0, 16);
+  return digits.replace(/(\d{4})(?=\d)/g, "$1 ");
+}
+
+function formatCardExpiry(raw) {
+  const digits = raw.replace(/\D/g, "").slice(0, 4);
+  if (digits.length <= 2) return digits;
+  return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+}
+
 export function CheckoutModal({ event, quantity, order, api, onConfirm, onCancel, onClose }) {
   const [method, setMethod] = useState("eft");
+  const [cardNumber, setCardNumber] = useState("4242 4242 4242 4242");
+  const [cardExpiry, setCardExpiry] = useState("12/30");
+  const [cardCvv, setCardCvv] = useState("123");
+  const [cardName, setCardName] = useState("EventPass Test User");
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState(null);
   const [error, setError] = useState("");
   const reference = order?.order_reference || "demo";
   const ticket = order?.tickets?.[0];
 
+  const validateCardFields = () => {
+    const digits = cardNumber.replace(/\D/g, "");
+    if (digits.length < 13 || digits.length > 16) {
+      return "Enter a valid demo card number (13–16 digits).";
+    }
+    const expiryMatch = cardExpiry.match(/^(0[1-9]|1[0-2])\/(\d{2})$/);
+    if (!expiryMatch) {
+      return "Enter expiry in MM/YY format (e.g. 12/30).";
+    }
+    const cvvDigits = cardCvv.replace(/\D/g, "");
+    if (cvvDigits.length < 3 || cvvDigits.length > 4) {
+      return "Enter a 3- or 4-digit CVV.";
+    }
+    if (!cardName.trim()) {
+      return "Enter the name on the card.";
+    }
+    return "";
+  };
+
   const simulatePayment = async () => {
     if (!ticket) return;
+    if (method === "card") {
+      const validationError = validateCardFields();
+      if (validationError) {
+        setError(validationError);
+        return;
+      }
+    }
     setBusy(true);
     setError("");
     try {
@@ -96,8 +137,8 @@ export function CheckoutModal({ event, quantity, order, api, onConfirm, onCancel
                 </h2>
                 <p className="mt-2 text-sm text-white/60">{event.title}</p>
               </div>
-              <div className="inline-flex rounded-2xl bg-white p-3 shadow-xl">
-                <QrCodeMatrix value={receipt.ticket.qr_token} size={9} />
+              <div className="flex justify-center">
+                <QrCodeMatrix value={receipt.ticket.qr_token} size={13} />
               </div>
               <div className="rounded-2xl border border-white/10 bg-white/[.04] p-4 text-left">
                 <div className="flex items-center justify-between text-sm">
@@ -167,21 +208,74 @@ export function CheckoutModal({ event, quantity, order, api, onConfirm, onCancel
               {method === "card" && (
                 <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); simulatePayment(); }}>
                   <div className="rounded-2xl border border-white/10 bg-white/[.045] p-4 text-xs text-white/55">
-                    Demo card fields stay in this browser and are never sent to the server.
+                    Demo card fields are editable locally and are never sent to the server.
                   </div>
+
+                  {/* Live Luxury Demo Card Preview */}
+                  <div className="relative overflow-hidden rounded-2xl border border-white/15 bg-gradient-to-br from-[#26211D] via-[#171412] to-[#0D0D0D] p-5 shadow-xl">
+                    <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-[#FF6B00]/20 blur-2xl" />
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#FF8A35]">
+                        EventPass · Test Card
+                      </span>
+                      <CreditCard className="h-4 w-4 text-white/50" />
+                    </div>
+                    <p className="mt-5 font-mono text-lg font-semibold tracking-wider text-white">
+                      {cardNumber || "•••• •••• •••• ••••"}
+                    </p>
+                    <div className="mt-4 flex items-end justify-between text-[11px] uppercase tracking-wider text-white/65">
+                      <span className="max-w-[70%] truncate">{cardName || "CARDHOLDER NAME"}</span>
+                      <span className="font-mono">{cardExpiry || "MM/YY"}</span>
+                    </div>
+                  </div>
+
                   <label className="block text-xs text-white/60">Card number
-                    <input value="4242 4242 4242 4242" readOnly autoComplete="off" inputMode="numeric" className="mt-1.5 w-full rounded-xl border border-white/10 bg-black/45 px-3.5 py-3 text-sm text-white/75 outline-none" />
+                    <input
+                      value={cardNumber}
+                      disabled={busy}
+                      onChange={(e) => { setCardNumber(formatCardNumber(e.target.value)); setError(""); }}
+                      placeholder="4242 4242 4242 4242"
+                      autoComplete="off"
+                      inputMode="numeric"
+                      maxLength={19}
+                      className="mt-1.5 w-full rounded-xl border border-white/15 bg-black/45 px-3.5 py-3 font-mono text-sm text-white outline-none transition-colors placeholder:text-white/30 focus:border-[#FF6B00]/70 focus:ring-2 focus:ring-[#FF6B00]/10"
+                    />
                   </label>
                   <div className="grid grid-cols-2 gap-3">
                     <label className="block text-xs text-white/60">Expiry
-                      <input value="12/30" readOnly autoComplete="off" className="mt-1.5 w-full rounded-xl border border-white/10 bg-black/45 px-3.5 py-3 text-sm text-white/75 outline-none" />
+                      <input
+                        value={cardExpiry}
+                        disabled={busy}
+                        onChange={(e) => { setCardExpiry(formatCardExpiry(e.target.value)); setError(""); }}
+                        placeholder="MM/YY"
+                        autoComplete="off"
+                        inputMode="numeric"
+                        maxLength={5}
+                        className="mt-1.5 w-full rounded-xl border border-white/15 bg-black/45 px-3.5 py-3 font-mono text-sm text-white outline-none transition-colors placeholder:text-white/30 focus:border-[#FF6B00]/70 focus:ring-2 focus:ring-[#FF6B00]/10"
+                      />
                     </label>
                     <label className="block text-xs text-white/60">CVV
-                      <input value="123" readOnly autoComplete="off" inputMode="numeric" className="mt-1.5 w-full rounded-xl border border-white/10 bg-black/45 px-3.5 py-3 text-sm text-white/75 outline-none" />
+                      <input
+                        value={cardCvv}
+                        disabled={busy}
+                        onChange={(e) => { setCardCvv(e.target.value.replace(/\D/g, "").slice(0, 4)); setError(""); }}
+                        placeholder="123"
+                        autoComplete="off"
+                        inputMode="numeric"
+                        maxLength={4}
+                        className="mt-1.5 w-full rounded-xl border border-white/15 bg-black/45 px-3.5 py-3 font-mono text-sm text-white outline-none transition-colors placeholder:text-white/30 focus:border-[#FF6B00]/70 focus:ring-2 focus:ring-[#FF6B00]/10"
+                      />
                     </label>
                   </div>
                   <label className="block text-xs text-white/60">Name on card
-                    <input value="EventPass Test User" readOnly autoComplete="off" className="mt-1.5 w-full rounded-xl border border-white/10 bg-black/45 px-3.5 py-3 text-sm text-white/75 outline-none" />
+                    <input
+                      value={cardName}
+                      disabled={busy}
+                      onChange={(e) => { setCardName(e.target.value); setError(""); }}
+                      placeholder="EventPass Test User"
+                      autoComplete="off"
+                      className="mt-1.5 w-full rounded-xl border border-white/15 bg-black/45 px-3.5 py-3 text-sm text-white outline-none transition-colors placeholder:text-white/30 focus:border-[#FF6B00]/70 focus:ring-2 focus:ring-[#FF6B00]/10"
+                    />
                   </label>
                   <Button type="submit" variant="primary" size="lg" fullWidth disabled={busy || !ticket}>
                     {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}

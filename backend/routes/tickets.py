@@ -44,6 +44,7 @@ async def list_tickets(
     event_id: Optional[str] = Query(default=None),
     current_user: AuthenticatedUser = Depends(get_current_user),
     db: Any = Depends(get_supabase_client),
+    settings: Settings = Depends(get_settings),
 ) -> List[Dict[str, Any]]:
     """Return tickets individually with event, listing, reservation, and refund eligibility details."""
     effective_owner = owner_wallet
@@ -74,9 +75,15 @@ async def list_tickets(
             and t.get("owner_wallet") == (t.get("original_buyer_wallet") or t.get("owner_wallet"))
             and (refund_window.eligible if refund_window else False)
         )
+        qr_token = (
+            None
+            if t.get("status") == TicketStatus.REFUNDED.value
+            else issue_qr_credential(t, settings)
+        )
         enriched.append(
             {
                 **t,
+                "qr_token": qr_token,
                 "event_title": ev.get("title", "Unknown Event"),
                 "event_date": ev.get("event_date"),
                 "event_venue": ev.get("venue"),

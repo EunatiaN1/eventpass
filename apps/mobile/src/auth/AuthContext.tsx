@@ -2,9 +2,25 @@ import * as SecureStore from "expo-secure-store";
 import { createContext, PropsWithChildren, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Platform } from "react-native";
 
-const CONFIGURED_API_BASE = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/$/, "") || "";
-const API_BASE = CONFIGURED_API_BASE || (Platform.OS === "web" ? "" : "http://localhost:8001");
+const CONFIGURED_API_BASE = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, "") || "";
+const CONFIGURED_WEB_BASE = process.env.EXPO_PUBLIC_WEB_URL?.trim().replace(/\/+$/, "") || "";
+const IS_LOCAL_WEB =
+  Platform.OS === "web" &&
+  typeof window !== "undefined" &&
+  ["localhost", "127.0.0.1"].includes(window.location.hostname);
+export const API_BASE =
+  CONFIGURED_API_BASE || (Platform.OS !== "web" || IS_LOCAL_WEB ? "http://localhost:8001" : "");
 const TOKEN_KEY = "eventpass.session.jwt";
+
+export function buildWebUrl(path: string): string {
+  const normalized = path.startsWith("/") ? path : `/${path}`;
+  if (CONFIGURED_WEB_BASE) return `${CONFIGURED_WEB_BASE}${normalized}`;
+  if (Platform.OS === "web" && typeof window !== "undefined" && window.location?.origin) {
+    return `${window.location.origin}${normalized}`;
+  }
+  if (API_BASE) return `${API_BASE}${normalized}`;
+  return `https://eventpass.co.za${normalized}`;
+}
 
 export type EventPassUser = {
   id: string;

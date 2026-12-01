@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { FlatList, Pressable, RefreshControl, SafeAreaView, StyleSheet, Text, View } from "react-native";
+import { Alert, FlatList, Platform, Pressable, RefreshControl, SafeAreaView, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { AuthModal } from "../../src/components/AuthModal";
 import { CheckoutSheet } from "../../src/components/CheckoutSheet";
@@ -8,7 +8,7 @@ import { useAuth } from "../../src/auth/AuthContext";
 import { colors, spacing, typography } from "../../src/theme/tokens";
 
 export default function EventsScreen() {
-  const { user, isLoading, api, requestCode, verifyCode } = useAuth();
+  const { user, isLoading, api, requestCode, verifyCode, signOut } = useAuth();
   const [events, setEvents] = useState<EventItem[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
@@ -32,6 +32,23 @@ export default function EventsScreen() {
     setCheckoutOpen(true);
   };
 
+  const handleAccountPress = () => {
+    if (!user) {
+      setAuthOpen(true);
+      return;
+    }
+    if (Platform.OS === "web" && typeof window !== "undefined") {
+      if (window.confirm(`Signed in as ${user.email}. Sign out?`)) {
+        void signOut();
+      }
+      return;
+    }
+    Alert.alert("Account", `Signed in as ${user.email}`, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Sign out", style: "destructive", onPress: () => { void signOut(); } },
+    ]);
+  };
+
   return <SafeAreaView style={styles.screen}>
     <FlatList
       data={events}
@@ -43,7 +60,7 @@ export default function EventsScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.orange} />}
       ListHeaderComponent={<View style={styles.header}>
         <View style={styles.brandRow}><View style={styles.logo}><Text style={styles.logoText}>E</Text></View><View style={styles.brandCopy}><Text style={styles.brand}>EVENTPASS</Text><Text style={styles.kicker}>SOUTH AFRICA · LIVE CULTURE</Text></View>
-          <Pressable accessibilityRole="button" accessibilityLabel={user ? `Signed in as ${user.email}` : "Sign in"} onPress={() => { if (!user) setAuthOpen(true); }} style={[styles.accountButton, user && styles.avatar]}><Text style={styles.accountLabel}>{user ? (user.email?.[0]?.toUpperCase() || "E") : "Sign in"}</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={user ? `Signed in as ${user.email}. Tap to sign out` : "Sign in"} onPress={handleAccountPress} style={[styles.accountButton, user && styles.avatar]}><Text style={styles.accountLabel}>{user ? (user.email?.[0]?.toUpperCase() || "E") : "Sign in"}</Text></Pressable>
         </View>
         <Text style={styles.heading}>Find your{ "\n" }next moment.</Text>
         <Text style={styles.subheading}>Live music, culture, and nights worth remembering.</Text>

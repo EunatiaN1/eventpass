@@ -73,6 +73,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 # ---------------------------------------------------------------------------
 settings = get_settings()
 
+docs_enabled = settings.debug or settings.environment != "production"
+
 app = FastAPI(
     title="EventPass API",
     description=(
@@ -81,9 +83,9 @@ app = FastAPI(
     ),
     version="0.3.0",
     lifespan=lifespan,
-    # Never expose OpenAPI docs in production
-    docs_url="/docs" if settings.debug else None,
-    redoc_url="/redoc" if settings.debug else None,
+    # Never expose OpenAPI docs in production unless DEBUG=true
+    docs_url="/docs" if docs_enabled else None,
+    redoc_url="/redoc" if docs_enabled else None,
 )
 
 # ---------------------------------------------------------------------------
@@ -107,6 +109,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "PAYMENT-SIGNATURE", "X-Auth-Client"],
+    expose_headers=["Network", "Asset", "payTo", "Amount"],
 )
 
 # ---------------------------------------------------------------------------
@@ -130,6 +133,11 @@ if STATIC_DIR.exists():
 
 
 @app.get("/", include_in_schema=False)
+@app.get("/events", include_in_schema=False)
+@app.get("/campaigns", include_in_schema=False)
+@app.get("/tickets", include_in_schema=False)
+@app.get("/organizer", include_in_schema=False)
+@app.get("/checkin", include_in_schema=False)
 async def serve_web_app() -> FileResponse:
     """Serve the interactive EventPass web application."""
     return FileResponse(STATIC_DIR / "index.html")
@@ -142,6 +150,6 @@ async def serve_campaign_deep_link(slug: str) -> FileResponse:
 
 
 @app.get("/health", tags=["health"])
-async def health_check() -> dict[str, str]:
+async def health_check() -> dict[str, object]:
     """Basic liveness check."""
-    return {"status": "ok"}
+    return {"status": "ok", "docs_enabled": bool(app.docs_url)}

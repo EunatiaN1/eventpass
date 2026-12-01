@@ -33,9 +33,24 @@ async function createSolanaReference() {
   return encoded;
 }
 
+function formatCardNumber(raw: string) {
+  const digits = raw.replace(/\D/g, "").slice(0, 16);
+  return digits.replace(/(\d{4})(?=\d)/g, "$1 ");
+}
+
+function formatCardExpiry(raw: string) {
+  const digits = raw.replace(/\D/g, "").slice(0, 4);
+  if (digits.length <= 2) return digits;
+  return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+}
+
 export function CheckoutSheet({ visible, event, user, onClose }: Props) {
   const { api } = useAuth();
   const [method, setMethod] = useState<Method>("eft");
+  const [cardNumber, setCardNumber] = useState("4242 4242 4242 4242");
+  const [cardName, setCardName] = useState("EVENTPASS TESTER");
+  const [cardExpiry, setCardExpiry] = useState("12/30");
+  const [cardCvv, setCardCvv] = useState("123");
   const [order, setOrder] = useState<Order | null>(null);
   const [config, setConfig] = useState<Config | null>(null);
   const [busy, setBusy] = useState(false);
@@ -86,6 +101,26 @@ export function CheckoutSheet({ visible, event, user, onClose }: Props) {
 
   const confirmSimulation = async () => {
     if (!order || busy) return;
+    if (method === "card") {
+      const digits = cardNumber.replace(/\D/g, "");
+      if (digits.length < 13 || digits.length > 16) {
+        setError("Enter a valid demo card number (13–16 digits).");
+        return;
+      }
+      if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(cardExpiry)) {
+        setError("Enter expiry in MM/YY format.");
+        return;
+      }
+      const cvvDigits = cardCvv.replace(/\D/g, "");
+      if (cvvDigits.length < 3 || cvvDigits.length > 4) {
+        setError("Enter a 3- or 4-digit CVV.");
+        return;
+      }
+      if (!cardName.trim()) {
+        setError("Enter the name on the card.");
+        return;
+      }
+    }
     setBusy(true); setError("");
     try {
       if (method === "card") await new Promise((resolve) => setTimeout(resolve, 2000));
@@ -168,11 +203,56 @@ export function CheckoutSheet({ visible, event, user, onClose }: Props) {
                 ) : method === "card" ? (
                   <View style={styles.panel}>
                     <Text style={styles.panelTitle}>Card details · demo only</Text>
-                    <View style={styles.cardVisual}><Text style={styles.cardEyebrow}>EVENTPASS</Text><Text style={styles.cardNumber}>4242  4242  4242  4242</Text><Text style={styles.cardExpiry}>12/30  ·  TEST CARD</Text></View>
-                    <TextInput editable={false} value="EVENTPASS TESTER" style={styles.input} />
-                    <View style={styles.cardFields}><TextInput editable={false} value="12/30" style={[styles.input, styles.smallInput]} /><TextInput editable={false} value="123" style={[styles.input, styles.smallInput]} /></View>
+                    <View style={styles.cardVisual}>
+                      <Text style={styles.cardEyebrow}>EVENTPASS</Text>
+                      <Text style={styles.cardNumber}>{cardNumber || "••••  ••••  ••••  ••••"}</Text>
+                      <Text style={styles.cardExpiry}>
+                        {(cardExpiry || "MM/YY")}  ·  {(cardName.trim().toUpperCase() || "TEST CARD")}
+                      </Text>
+                    </View>
+                    <TextInput
+                      editable={!busy}
+                      value={cardNumber}
+                      onChangeText={(value) => { setCardNumber(formatCardNumber(value)); setError(""); }}
+                      placeholder="4242 4242 4242 4242"
+                      placeholderTextColor={colors.muted}
+                      keyboardType="number-pad"
+                      maxLength={19}
+                      style={styles.input}
+                    />
+                    <TextInput
+                      editable={!busy}
+                      value={cardName}
+                      onChangeText={(value) => { setCardName(value); setError(""); }}
+                      placeholder="Name on card"
+                      placeholderTextColor={colors.muted}
+                      autoCapitalize="characters"
+                      style={styles.input}
+                    />
+                    <View style={styles.cardFields}>
+                      <TextInput
+                        editable={!busy}
+                        value={cardExpiry}
+                        onChangeText={(value) => { setCardExpiry(formatCardExpiry(value)); setError(""); }}
+                        placeholder="MM/YY"
+                        placeholderTextColor={colors.muted}
+                        keyboardType="number-pad"
+                        maxLength={5}
+                        style={[styles.input, styles.smallInput]}
+                      />
+                      <TextInput
+                        editable={!busy}
+                        value={cardCvv}
+                        onChangeText={(value) => { setCardCvv(value.replace(/\D/g, "").slice(0, 4)); setError(""); }}
+                        placeholder="CVV"
+                        placeholderTextColor={colors.muted}
+                        keyboardType="number-pad"
+                        maxLength={4}
+                        style={[styles.input, styles.smallInput]}
+                      />
+                    </View>
                     <PrimaryButton onPress={confirmSimulation} disabled={busy} loading={busy} style={styles.action}>Pay R{order.total_zar}</PrimaryButton>
-                    <Text style={styles.simulationNotice}>Demo only. No card data is collected or transmitted.</Text>
+                    <Text style={styles.simulationNotice}>Demo only. Card inputs stay on this device and are never transmitted.</Text>
                   </View>
                 ) : (
                   <View style={styles.panel}>

@@ -61,9 +61,16 @@ def client():
 
 def test_web_app_and_campaign_routes_serve_html(client):
     tc, _ = client
-    assert tc.get("/").status_code == 200
-    assert "EventPass" in tc.get("/").text
-    assert tc.get("/c/ctemf-friends-x9k2").status_code == 200
+    for route in ("/", "/events", "/campaigns", "/tickets", "/organizer", "/checkin", "/c/ctemf-friends-x9k2"):
+        resp = tc.get(route)
+        assert resp.status_code == 200, f"Route {route} returned {resp.status_code}"
+        assert "EventPass" in resp.text
+
+    health = tc.get("/health")
+    assert health.status_code == 200
+    assert health.json()["status"] == "ok"
+    assert health.json()["docs_enabled"] is True
+    assert tc.get("/docs").status_code == 200
 
 
 def test_multi_ticket_primary_purchase_and_campaign_price_cap(client):

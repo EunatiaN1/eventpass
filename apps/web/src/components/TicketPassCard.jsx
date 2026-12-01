@@ -90,7 +90,10 @@ export function TicketPassCard({
             </div>
           ) : (
             <div className="shrink-0">
-              <QrCodeMatrix value={`${ticket.id}:v${ticket.credential_version}`} size={9} />
+              <QrCodeMatrix
+                value={ticket.qr_token || `${ticket.id}:v${ticket.credential_version}`}
+                size={9}
+              />
             </div>
           )}
 
